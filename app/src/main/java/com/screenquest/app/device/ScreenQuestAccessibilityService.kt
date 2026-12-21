@@ -39,6 +39,7 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        foregroundPackage = null
         lastChargeAt = 0L
     }
 
@@ -61,6 +62,8 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         handler.removeCallbacks(tick)
+        foregroundPackage = null
+        lastChargeAt = 0L
         hideBlockedOverlay()
     }
 
