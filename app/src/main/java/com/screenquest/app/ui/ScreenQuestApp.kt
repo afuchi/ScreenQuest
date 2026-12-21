@@ -17,6 +17,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.compose.ui.platform.LocalContext
 import com.screenquest.app.data.ScreenQuestPersistence
 import com.screenquest.app.device.InstalledApp
@@ -59,6 +62,25 @@ fun ScreenQuestApp() {
             Mission("Tidy your room", "Household", 20, "Household", true, restored(3, 0) == 1, restored(3, 0) == 2),
             Mission("Help with the dishes", "Household", 15, "Household", false, restored(4, 1) == 1, restored(4, 1) == 2)
         )
+    }
+    val lifecycleOwner = context as? LifecycleOwner
+    DisposableEffect(lifecycleOwner) {
+        if (lifecycleOwner == null) return@DisposableEffect onDispose { }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val latest = ScreenQuestPersistence.load(context)
+                balance = latest.balance
+                spent = latest.spent
+                if (latest.isNewDay || latest.missionStates.isNotEmpty()) {
+                    missions.indices.forEach { index ->
+                        val code = if (latest.isNewDay) 0 else latest.missionStates.getOrNull(index) ?: 0
+                        missions[index] = missions[index].copy(done = code == 1, pending = code == 2)
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val missionStateCodes = missions.map { if (it.done) 1 else if (it.pending) 2 else 0 }
     LaunchedEffect(balance, spent, missionStateCodes) {
