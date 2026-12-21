@@ -14,7 +14,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.content.Intent
 import android.content.Context
-import com.screenquest.app.MainActivity
 
 /**
  * Optional app gate. It only observes foreground package transitions, never view text
@@ -29,18 +28,10 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
         override fun run() {
             val packageName = foregroundPackage
             if (packageName != null && isRestricted(packageName)) {
-                val prefs = getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
-                val balance = prefs.getInt(KEY_BALANCE, 0)
-                if (balance > 0) {
-                    prefs.edit()
-                        .putInt(KEY_BALANCE, balance - 1)
-                        .putInt(KEY_SPENT, prefs.getInt(KEY_SPENT, 0) + 1)
-                        .apply()
-                }
-                if (prefs.getInt(KEY_BALANCE, 0) <= 0) showBlockedOverlay() else hideBlockedOverlay()
+                chargeElapsedTime()
+                if (remainingMinutes() <= 0) showBlockedOverlay() else hideBlockedOverlay()
             }
-            lastChargeAt = android.os.SystemClock.elapsedRealtime()
-            handler.postDelayed(this, MINUTE_MS)
+            handler.postDelayed(this, TICK_MS)
         }
     }
 
@@ -53,13 +44,16 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val packageName = event.packageName?.toString() ?: return
         if (packageName == foregroundPackage) return
+        chargeElapsedTime()
         handler.removeCallbacks(tick)
         foregroundPackage = packageName
         hideBlockedOverlay()
         if (isRestricted(packageName)) {
             lastChargeAt = android.os.SystemClock.elapsedRealtime()
-            handler.postDelayed(tick, MINUTE_MS)
+            handler.postDelayed(tick, TICK_MS)
             if (remainingMinutes() <= 0) showBlockedOverlay()
+        } else {
+            lastChargeAt = 0L
         }
     }
 
@@ -83,6 +77,21 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
 
     private fun remainingMinutes(): Int =
         getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE).getInt(KEY_BALANCE, 0)
+
+    private fun chargeElapsedTime() {
+        if (lastChargeAt == 0L) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val elapsedMinutes = ((now - lastChargeAt) / MINUTE_MS).toInt()
+        if (elapsedMinutes <= 0) return
+        val prefs = getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+        val balance = prefs.getInt(KEY_BALANCE, 0)
+        val charged = minOf(balance, elapsedMinutes)
+        prefs.edit()
+            .putInt(KEY_BALANCE, balance - charged)
+            .putInt(KEY_SPENT, prefs.getInt(KEY_SPENT, 0) + charged)
+            .apply()
+        lastChargeAt += elapsedMinutes * MINUTE_MS
+    }
 
     private fun showBlockedOverlay() {
         if (blockedOverlay != null) return
@@ -148,5 +157,6 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
         const val KEY_SPENT = "spent"
         const val KEY_RESTRICTED_PACKAGES = "restricted_packages"
         private const val MINUTE_MS = 60_000L
+        private const val TICK_MS = 5_000L
     }
 }
