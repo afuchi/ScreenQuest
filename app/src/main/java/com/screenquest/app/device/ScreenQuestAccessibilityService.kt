@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -29,8 +30,13 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
         override fun run() {
             val packageName = foregroundPackage
             if (packageName != null && isRestricted(packageName)) {
-                chargeElapsedTime()
-                if (remainingMinutes() <= 0) showBlockedOverlay() else hideBlockedOverlay()
+                if (isScreenInteractive()) {
+                    chargeElapsedTime()
+                    if (remainingMinutes() <= 0) showBlockedOverlay() else hideBlockedOverlay()
+                } else {
+                    lastChargeAt = android.os.SystemClock.elapsedRealtime()
+                    hideBlockedOverlay()
+                }
                 handler.postDelayed(this, TICK_MS)
             } else {
                 lastChargeAt = 0L
@@ -79,6 +85,11 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
         val prefs = getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
         val selected = prefs.getStringSet(KEY_RESTRICTED_PACKAGES, emptySet()) ?: emptySet()
         return packageName in selected
+    }
+
+    private fun isScreenInteractive(): Boolean {
+        val powerManager = getSystemService(POWER_SERVICE) as PowerManager
+        return powerManager.isInteractive
     }
 
     private fun remainingMinutes(): Int {
