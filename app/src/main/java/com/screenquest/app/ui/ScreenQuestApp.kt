@@ -65,8 +65,14 @@ fun ScreenQuestApp() {
         )
         mutableStateListOf<Mission>().apply {
             addAll(defaults)
-            ScreenQuestPersistence.loadCustomMissions(context).forEach { custom ->
-                add(Mission(custom.title, custom.detail, custom.minutes, custom.category, custom.needsApproval))
+            ScreenQuestPersistence.loadCustomMissions(context).forEachIndexed { customIndex, custom ->
+                val state = restored(5 + customIndex, 0)
+                add(
+                    Mission(
+                        custom.title, custom.detail, custom.minutes, custom.category, custom.needsApproval,
+                        done = state == 1, pending = state == 2
+                    )
+                )
             }
         }
     }
