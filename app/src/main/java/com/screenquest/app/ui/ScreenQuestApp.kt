@@ -108,7 +108,7 @@ fun ScreenQuestApp() {
                                 else { missions[index] = task.copy(done = true); balance += task.minutes }
                             }
                         }
-                        ChildTab.WALLET -> WalletPage(balance, spent)
+                        ChildTab.WALLET -> WalletPage(balance, spent, missions)
                         ChildTab.BADGES -> BadgesPage()
                     }
                     Spacer(Modifier.height(20.dp))
@@ -284,7 +284,7 @@ private fun MissionList(missions: List<Mission>, onComplete: (Int) -> Unit) {
 }
 
 @Composable
-private fun WalletPage(balance: Int, spent: Int) {
+private fun WalletPage(balance: Int, spent: Int, missions: List<Mission>) {
     PageTitle("Your wallet", "Your minutes, earned by you.")
     Spacer(Modifier.height(14.dp))
     WalletHero(balance, spent)
@@ -292,7 +292,7 @@ private fun WalletPage(balance: Int, spent: Int) {
     PanelCard {
         Text("Today's activity", color = MainText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        WalletLine("Tasks completed", "+30 min", Mint)
+        WalletLine("Tasks completed", "+${missions.filter { it.done }.sumOf { it.minutes }} min", Mint)
         WalletLine("Screen time used", "-$spent min", Rose)
         WalletLine("Available balance", "$balance min", MainText)
         Spacer(Modifier.height(7.dp))
