@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">ScreenQuest checks which app is in the foreground to apply the parent's selected screen-time rules. It does not read screen content or typed text.</string>
+</resources>
