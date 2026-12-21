@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.content.Intent
 import android.content.Context
+import java.time.LocalDate
 
 /**
  * Optional app gate. It only observes foreground package transitions, never view text
@@ -80,10 +81,27 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
         return packageName in selected
     }
 
-    private fun remainingMinutes(): Int =
-        getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE).getInt(KEY_BALANCE, 0)
+    private fun remainingMinutes(): Int {
+        ensureDailyReset()
+        return getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE).getInt(KEY_BALANCE, 0)
+    }
+
+    private fun ensureDailyReset() {
+        val prefs = getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+        val today = LocalDate.now().toString()
+        val previousDay = prefs.getString(KEY_DAY, null)
+        if (previousDay != null && previousDay != today) {
+            prefs.edit()
+                .putString(KEY_DAY, today)
+                .putInt(KEY_BALANCE, 0)
+                .putInt(KEY_SPENT, 0)
+                .putString(KEY_MISSIONS, "0,0,0,0,0")
+                .apply()
+        }
+    }
 
     private fun chargeElapsedTime() {
+        ensureDailyReset()
         if (lastChargeAt == 0L) return
         val now = android.os.SystemClock.elapsedRealtime()
         val elapsedMinutes = ((now - lastChargeAt) / MINUTE_MS).toInt()
@@ -161,6 +179,8 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
         const val KEY_BALANCE = "balance"
         const val KEY_SPENT = "spent"
         const val KEY_RESTRICTED_PACKAGES = "restricted_packages"
+        private const val KEY_DAY = "day"
+        private const val KEY_MISSIONS = "missions"
         private const val MINUTE_MS = 60_000L
         private const val TICK_MS = 5_000L
     }
