@@ -3,8 +3,6 @@ name: Android build
 on:
   push:
     branches: [main, "feature/**"]
-  pull_request:
-    branches: [main]
 
 concurrency:
   group: screenquest-android-${{ github.ref }}
