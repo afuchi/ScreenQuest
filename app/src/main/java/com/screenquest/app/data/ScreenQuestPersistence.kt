@@ -16,12 +16,20 @@ object ScreenQuestPersistence {
     private const val BALANCE = "balance"
     private const val SPENT = "spent"
     private const val MISSIONS = "missions"
+    private const val REMAINDER_MS = "sub_minute_ms"
 
     fun load(context: Context): SavedScreenQuestState {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val today = LocalDate.now().toString()
         val previousDay = prefs.getString(DAY, null)
         if (previousDay != null && previousDay != today) {
+            prefs.edit()
+                .putString(DAY, today)
+                .putInt(BALANCE, 0)
+                .putInt(SPENT, 0)
+                .putString(MISSIONS, "0,0,0,0,0")
+                .putLong(REMAINDER_MS, 0L)
+                .apply()
             return SavedScreenQuestState(0, 0, emptyList(), true)
         }
         val raw = prefs.getString(MISSIONS, "") ?: ""
