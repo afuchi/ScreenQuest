@@ -463,7 +463,7 @@ private fun ChildNav(selected: ChildTab, onSelect: (ChildTab) -> Unit) {
                 selected = selected == tab, onClick = { onSelect(tab) },
                 icon = { Icon(when (tab) {
                     ChildTab.HOME -> Icons.Default.Home
-                    ChildTab.MISSIONS -> Icons.Default.ClipboardCheck
+                    ChildTab.MISSIONS -> Icons.Default.Assignment
                     ChildTab.WALLET -> Icons.Default.Timelapse
                     ChildTab.BADGES -> Icons.Default.EmojiEvents
                 }, null, modifier = Modifier.size(19.dp)) },
@@ -482,7 +482,7 @@ private fun ParentNav(selected: ParentTab, onSelect: (ParentTab) -> Unit) {
                 selected = selected == tab, onClick = { onSelect(tab) },
                 icon = { Icon(when (tab) {
                     ParentTab.OVERVIEW -> Icons.Default.Home
-                    ParentTab.TASKS -> Icons.Default.ClipboardCheck
+                    ParentTab.TASKS -> Icons.Default.Assignment
                     ParentTab.APPROVALS -> Icons.Default.CheckCircle
                     ParentTab.DEVICES -> Icons.Default.Apps
                 }, null, modifier = Modifier.size(19.dp)) },
