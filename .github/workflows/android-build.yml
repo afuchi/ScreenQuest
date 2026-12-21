@@ -24,4 +24,14 @@ jobs:
         with:
           gradle-version: "8.11.1"
       - name: Assemble debug APK
-        run: gradle :app:assembleDebug
+        shell: bash
+        run: |
+          set +e
+          gradle :app:assembleDebug --stacktrace --console=plain 2>&1 | tee /tmp/screenquest-build.log
+          result=${PIPESTATUS[0]}
+          if [ "$result" -ne 0 ]; then
+            echo "::group::Build diagnostics"
+            grep -E '(^e: | error:|What went wrong|Execution failed|Could not|Unresolved reference|Overload resolution ambiguity)' /tmp/screenquest-build.log | tail -100 || true
+            echo "::endgroup::"
+          fi
+          exit "$result"
