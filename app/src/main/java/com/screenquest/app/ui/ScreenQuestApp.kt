@@ -453,6 +453,17 @@ private fun DevicePage(balance: Int, spent: Int) {
             .sortedBy { it.label.lowercase() }
     }
     var serviceEnabled by remember { mutableStateOf(isScreenQuestServiceEnabled(context)) }
+    val lifecycleOwner = context as? LifecycleOwner
+    DisposableEffect(lifecycleOwner) {
+        if (lifecycleOwner == null) return@DisposableEffect onDispose { }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                serviceEnabled = isScreenQuestServiceEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     PageTitle("App restrictions", "Choose which apps use the screen-time wallet.")
     Spacer(Modifier.height(13.dp))
