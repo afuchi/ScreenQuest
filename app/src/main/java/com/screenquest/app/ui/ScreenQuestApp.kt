@@ -1,5 +1,10 @@
 package com.screenquest.app.ui
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,6 +19,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.screenquest.app.data.ScreenQuestPersistence
+import com.screenquest.app.device.InstalledApp
+import com.screenquest.app.device.ScreenQuestAccessibilityService
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,11 +102,7 @@ fun ScreenQuestApp() {
                             val task = missions[index]
                             if (task.pending) { missions[index] = task.copy(pending = false, done = true); balance += task.minutes }
                         }
-                        ParentTab.DEVICES -> DevicePage(spent) {
-                            val amount = minOf(15, balance)
-                            balance -= amount
-                            spent += amount
-                        }
+                        ParentTab.DEVICES -> DevicePage(balance, spent)
                     }
                     Spacer(Modifier.height(20.dp))
                 }
@@ -408,42 +411,134 @@ private fun ApprovalPage(missions: List<Mission>, onApprove: (Int) -> Unit) {
 }
 
 @Composable
-private fun DevicePage(spent: Int, onSpend: () -> Unit) {
-    PageTitle("Connected devices", "Manage where screen time can be used.")
-    Spacer(Modifier.height(14.dp))
+private fun DevicePage(balance: Int, spent: Int) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(ScreenQuestAccessibilityService.STATE_PREFS, Context.MODE_PRIVATE) }
+    val selectedPackages = remember {
+        mutableStateListOf<String>().apply {
+            addAll(prefs.getStringSet(ScreenQuestAccessibilityService.KEY_RESTRICTED_PACKAGES, emptySet()) ?: emptySet())
+        }
+    }
+    val installedApps = remember {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        context.packageManager.queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
+            .mapNotNull { resolve ->
+                val info = resolve.activityInfo ?: return@mapNotNull null
+                if (info.packageName == context.packageName) return@mapNotNull null
+                InstalledApp(info.packageName, info.loadLabel(context.packageManager).toString())
+            }
+            .distinctBy { it.packageName }
+            .sortedBy { it.label.lowercase() }
+    }
+    var serviceEnabled by remember { mutableStateOf(isScreenQuestServiceEnabled(context)) }
+
+    PageTitle("App restrictions", "Choose which apps use the screen-time wallet.")
+    Spacer(Modifier.height(13.dp))
     PanelCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(PanelRaised), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Smartphone, null, tint = Violet)
+                Icon(Icons.Default.Security, null, tint = Violet)
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Alex's Android phone", color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text("Demo device · Connected", color = Mint, fontSize = 9.sp)
+                Text("ScreenQuest blocking service", color = MainText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(if (serviceEnabled) "Enabled on this device" else "Needs your permission", color = if (serviceEnabled) Mint else Amber, fontSize = 9.sp)
             }
-            Icon(Icons.Default.ChevronRight, null, tint = Muted)
+            Icon(if (serviceEnabled) Icons.Default.CheckCircle else Icons.Default.Warning, null, tint = if (serviceEnabled) Mint else Amber)
         }
-        Spacer(Modifier.height(12.dp))
-        Text("Selected apps are restricted when the wallet reaches zero. Essential apps stay available.", color = Muted, fontSize = 10.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "When enabled, ScreenQuest watches app switches only. It does not read screen contents, messages or typed text. Selected apps are blocked when the wallet reaches zero.",
+            color = Muted, fontSize = 9.sp
+        )
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = {
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            },
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Violet)
+        ) {
+            Icon(Icons.Default.Settings, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(7.dp))
+            Text(if (serviceEnabled) "Open Accessibility settings" else "Enable ScreenQuest service")
+        }
+        OutlinedButton(
+            onClick = { serviceEnabled = isScreenQuestServiceEnabled(context) },
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, Line)
+        ) { Text("Refresh permission status", color = MainText) }
     }
     Spacer(Modifier.height(10.dp))
     PanelCard {
-        Text("Allowed apps", color = MainText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Spacer(Modifier.height(8.dp))
-        listOf("Phone", "Messages", "School tools").forEach { AppRule(it, true) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Screen-time wallet", color = MainText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Available time is shared by selected apps", color = Muted, fontSize = 9.sp)
+            }
+            Text("$balance min", color = Mint, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(5.dp))
+        Text("$spent minutes used today", color = Muted, fontSize = 9.sp)
     }
-    Spacer(Modifier.height(9.dp))
-    PanelCard {
-        Text("Restricted apps", color = MainText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Spacer(Modifier.height(8.dp))
-        listOf("Games", "Video & streaming", "Social media").forEach { AppRule(it, false) }
+    Spacer(Modifier.height(10.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Choose restricted apps", color = MainText, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text("${selectedPackages.size} selected", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+    }
+    Text("Only apps selected here consume earned minutes.", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 3.dp, bottom = 8.dp))
+    if (installedApps.isEmpty()) {
+        PanelCard { Text("No launchable apps were found.", color = Muted, fontSize = 10.sp) }
+    } else {
+        installedApps.forEach { app ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Panel)
+                    .clickable {
+                        val next = selectedPackages.toMutableSet()
+                        if (!next.add(app.packageName)) next.remove(app.packageName)
+                        selectedPackages.clear()
+                        selectedPackages.addAll(next)
+                        prefs.edit().putStringSet(ScreenQuestAccessibilityService.KEY_RESTRICTED_PACKAGES, HashSet(next)).apply()
+                    }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(31.dp).clip(RoundedCornerShape(9.dp)).background(PanelRaised), contentAlignment = Alignment.Center) {
+                    Text(app.label.take(1).uppercase(), color = Violet, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(app.label, color = MainText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(app.packageName, color = Muted, fontSize = 7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Checkbox(
+                    checked = app.packageName in selectedPackages,
+                    onCheckedChange = { checked ->
+                        val next = selectedPackages.toMutableSet()
+                        if (checked) next.add(app.packageName) else next.remove(app.packageName)
+                        selectedPackages.clear()
+                        selectedPackages.addAll(next)
+                        prefs.edit().putStringSet(ScreenQuestAccessibilityService.KEY_RESTRICTED_PACKAGES, HashSet(next)).apply()
+                    },
+                    colors = CheckboxDefaults.colors(checkedColor = Violet, uncheckedColor = Muted)
+                )
+            }
+            Spacer(Modifier.height(5.dp))
+        }
     }
     Spacer(Modifier.height(8.dp))
-    OutlinedButton(onClick = onSpend, Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Line)) {
-        Icon(Icons.Default.Timelapse, null, tint = Violet)
-        Spacer(Modifier.width(7.dp))
-        Text("Simulate 15 minutes used", color = MainText)
-    }
+    Text("The parent must enable the Accessibility service in Android settings. Android may show a system warning for this powerful permission.", color = Muted, fontSize = 9.sp)
+}
+
+private fun isScreenQuestServiceEnabled(context: Context): Boolean {
+    val enabledServices = Settings.Secure.getString(
+        context.contentResolver,
+        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+    ) ?: return false
+    val expected = ComponentName(context, ScreenQuestAccessibilityService::class.java).flattenToString()
+    return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
 }
 
 @Composable
