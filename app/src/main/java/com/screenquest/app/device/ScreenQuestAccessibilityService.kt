@@ -30,14 +30,16 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
             if (packageName != null && isRestricted(packageName)) {
                 chargeElapsedTime()
                 if (remainingMinutes() <= 0) showBlockedOverlay() else hideBlockedOverlay()
+                handler.postDelayed(this, TICK_MS)
+            } else {
+                lastChargeAt = 0L
             }
-            handler.postDelayed(this, TICK_MS)
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        lastChargeAt = android.os.SystemClock.elapsedRealtime()
+        lastChargeAt = 0L
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
