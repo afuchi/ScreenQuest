@@ -106,6 +106,7 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
                 .putString(KEY_DAY, today)
                 .putInt(KEY_BALANCE, 0)
                 .putInt(KEY_SPENT, 0)
+                .putLong(KEY_REMAINDER_MS, 0L)
                 .putString(KEY_MISSIONS, "0,0,0,0,0")
                 .apply()
         }
@@ -115,16 +116,30 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
         ensureDailyReset()
         if (lastChargeAt == 0L) return
         val now = android.os.SystemClock.elapsedRealtime()
-        val elapsedMinutes = ((now - lastChargeAt) / MINUTE_MS).toInt()
-        if (elapsedMinutes <= 0) return
         val prefs = getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
         val balance = prefs.getInt(KEY_BALANCE, 0)
+        if (balance <= 0) {
+            prefs.edit().putLong(KEY_REMAINDER_MS, 0L).apply()
+            lastChargeAt = now
+            return
+        }
+
+        val accumulated = (now - lastChargeAt) + prefs.getLong(KEY_REMAINDER_MS, 0L)
+        val elapsedMinutes = (accumulated / MINUTE_MS).toInt()
+        val remainder = accumulated % MINUTE_MS
+        if (elapsedMinutes <= 0) {
+            prefs.edit().putLong(KEY_REMAINDER_MS, remainder).apply()
+            lastChargeAt = now
+            return
+        }
+
         val charged = minOf(balance, elapsedMinutes)
         prefs.edit()
             .putInt(KEY_BALANCE, balance - charged)
             .putInt(KEY_SPENT, prefs.getInt(KEY_SPENT, 0) + charged)
+            .putLong(KEY_REMAINDER_MS, if (charged == balance) 0L else remainder)
             .apply()
-        lastChargeAt += elapsedMinutes * MINUTE_MS
+        lastChargeAt = now
     }
 
     private fun showBlockedOverlay() {
@@ -192,6 +207,7 @@ class ScreenQuestAccessibilityService : AccessibilityService() {
         const val KEY_RESTRICTED_PACKAGES = "restricted_packages"
         private const val KEY_DAY = "day"
         private const val KEY_MISSIONS = "missions"
+        private const val KEY_REMAINDER_MS = "sub_minute_ms"
         private const val MINUTE_MS = 60_000L
         private const val TICK_MS = 5_000L
     }
