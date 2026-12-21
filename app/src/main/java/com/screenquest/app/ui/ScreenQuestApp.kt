@@ -56,13 +56,19 @@ fun ScreenQuestApp() {
     val missions = remember {
         fun restored(index: Int, firstRunDefault: Int): Int =
             if (savedState.isNewDay) 0 else savedState.missionStates.getOrNull(index) ?: firstRunDefault
-        mutableStateListOf(
+        val defaults = listOf(
             Mission("Make your bed", "Morning routine", 10, "Routine", false, restored(0, 1) == 1, restored(0, 1) == 2),
             Mission("Brush your teeth", "Morning routine", 5, "Routine", false, restored(1, 1) == 1, restored(1, 1) == 2),
             Mission("Finish homework", "School", 30, "School", true, restored(2, 0) == 1, restored(2, 0) == 2),
             Mission("Tidy your room", "Household", 20, "Household", true, restored(3, 0) == 1, restored(3, 0) == 2),
             Mission("Help with the dishes", "Household", 15, "Household", false, restored(4, 1) == 1, restored(4, 1) == 2)
         )
+        mutableStateListOf<Mission>().apply {
+            addAll(defaults)
+            ScreenQuestPersistence.loadCustomMissions(context).forEach { custom ->
+                add(Mission(custom.title, custom.detail, custom.minutes, custom.category, custom.needsApproval))
+            }
+        }
     }
     val lifecycleOwner = context.findLifecycleOwner()
     DisposableEffect(lifecycleOwner) {
@@ -120,7 +126,17 @@ fun ScreenQuestApp() {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
                     when (parentTab) {
                         ParentTab.OVERVIEW -> ParentOverview(missions, balance, { parentTab = ParentTab.APPROVALS }, { balance += 15 })
-                        ParentTab.TASKS -> ParentTasks(missions)
+                        ParentTab.TASKS -> ParentTasks(missions) { title, minutes, needsApproval ->
+                            missions.add(Mission(title, "Custom task", minutes, "Custom", needsApproval))
+                            ScreenQuestPersistence.saveCustomMissions(
+                                context,
+                                missions.drop(5).map { task ->
+                                    com.screenquest.app.data.SavedMissionTemplate(
+                                        task.title, task.detail, task.minutes, task.category, task.needsApproval
+                                    )
+                                }
+                            )
+                        }
                         ParentTab.APPROVALS -> ApprovalPage(missions) { index ->
                             val task = missions[index]
                             if (task.pending) { missions[index] = task.copy(pending = false, done = true); balance += task.minutes }
@@ -375,7 +391,14 @@ private fun ParentOverview(missions: List<Mission>, balance: Int, onApprovals: (
 }
 
 @Composable
-private fun ParentTasks(missions: List<Mission>) {
+private fun ParentTasks(
+    missions: List<Mission>,
+    onCreate: (title: String, minutes: Int, needsApproval: Boolean) -> Unit
+) {
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var taskTitle by remember { mutableStateOf("") }
+    var rewardMinutes by remember { mutableStateOf("10") }
+    var needsApproval by remember { mutableStateOf(true) }
     PageTitle("Task library", "Manage the missions in your family.")
     Spacer(Modifier.height(14.dp))
     missions.forEach { task ->
@@ -394,10 +417,53 @@ private fun ParentTasks(missions: List<Mission>) {
         }
         Spacer(Modifier.height(8.dp))
     }
-    OutlinedButton(onClick = {}, Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Line)) {
+    OutlinedButton(onClick = { showCreateDialog = true }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Line)) {
         Icon(Icons.Default.Add, null, tint = Violet)
         Spacer(Modifier.width(6.dp))
         Text("Create a task", color = MainText)
+    }
+    if (showCreateDialog) {
+        val parsedMinutes = rewardMinutes.toIntOrNull()
+        AlertDialog(
+            onDismissRequest = { showCreateDialog = false },
+            title = { Text("Create a mission") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(
+                        value = taskTitle,
+                        onValueChange = { taskTitle = it },
+                        label = { Text("Task name") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = rewardMinutes,
+                        onValueChange = { value -> if (value.all { it.isDigit() }) rewardMinutes = value },
+                        label = { Text("Reward minutes") },
+                        singleLine = true
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = needsApproval, onCheckedChange = { needsApproval = it })
+                        Text("Requires parent approval", color = MainText, fontSize = 12.sp)
+                    }
+                    Text("The task will be available in the child's mission list.", color = Muted, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = taskTitle.isNotBlank() && parsedMinutes != null && parsedMinutes in 1..180,
+                    onClick = {
+                        onCreate(taskTitle.trim(), parsedMinutes!!, needsApproval)
+                        taskTitle = ""
+                        rewardMinutes = "10"
+                        needsApproval = true
+                        showCreateDialog = false
+                    }
+                ) { Text("Create") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -454,7 +520,7 @@ private fun DevicePage(balance: Int, spent: Int) {
             .sortedBy { it.label.lowercase() }
     }
     var serviceEnabled by remember { mutableStateOf(isScreenQuestServiceEnabled(context)) }
-    val lifecycleOwner = context as? LifecycleOwner
+    val lifecycleOwner = context.findLifecycleOwner()
     DisposableEffect(lifecycleOwner) {
         if (lifecycleOwner == null) return@DisposableEffect onDispose { }
         val observer = LifecycleEventObserver { _, event ->
