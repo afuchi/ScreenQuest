@@ -2,6 +2,7 @@ package com.screenquest.app.ui
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
@@ -63,7 +64,7 @@ fun ScreenQuestApp() {
             Mission("Help with the dishes", "Household", 15, "Household", false, restored(4, 1) == 1, restored(4, 1) == 2)
         )
     }
-    val lifecycleOwner = context as? LifecycleOwner
+    val lifecycleOwner = context.findLifecycleOwner()
     DisposableEffect(lifecycleOwner) {
         if (lifecycleOwner == null) return@DisposableEffect onDispose { }
         val observer = LifecycleEventObserver { _, event ->
@@ -563,6 +564,12 @@ private fun DevicePage(balance: Int, spent: Int) {
     }
     Spacer(Modifier.height(8.dp))
     Text("The parent must enable the Accessibility service in Android settings. Android may show a system warning for this powerful permission.", color = Muted, fontSize = 9.sp)
+}
+
+private tailrec fun Context.findLifecycleOwner(): LifecycleOwner? = when (this) {
+    is LifecycleOwner -> this
+    is ContextWrapper -> baseContext.findLifecycleOwner()
+    else -> null
 }
 
 private fun isScreenQuestServiceEnabled(context: Context): Boolean {
