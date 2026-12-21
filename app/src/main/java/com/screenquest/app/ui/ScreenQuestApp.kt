@@ -12,6 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import com.screenquest.app.data.ScreenQuestPersistence
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,19 +35,27 @@ private data class Mission(
 
 @Composable
 fun ScreenQuestApp() {
+    val context = LocalContext.current
+    val savedState = remember { ScreenQuestPersistence.load(context) }
     var mode by remember { mutableStateOf(Mode.CHILD) }
     var childTab by remember { mutableStateOf(ChildTab.HOME) }
     var parentTab by remember { mutableStateOf(ParentTab.OVERVIEW) }
-    var balance by remember { mutableIntStateOf(75) }
-    var spent by remember { mutableIntStateOf(25) }
+    var balance by remember { mutableIntStateOf(savedState.balance) }
+    var spent by remember { mutableIntStateOf(savedState.spent) }
     val missions = remember {
+        fun restored(index: Int, firstRunDefault: Int): Int =
+            if (savedState.isNewDay) 0 else savedState.missionStates.getOrNull(index) ?: firstRunDefault
         mutableStateListOf(
-            Mission("Make your bed", "Morning routine", 10, "Routine", false, true),
-            Mission("Brush your teeth", "Morning routine", 5, "Routine", false, true),
-            Mission("Finish homework", "School", 30, "School", true),
-            Mission("Tidy your room", "Household", 20, "Household", true),
-            Mission("Help with the dishes", "Household", 15, "Household", false, true)
+            Mission("Make your bed", "Morning routine", 10, "Routine", false, restored(0, 1) == 1, restored(0, 1) == 2),
+            Mission("Brush your teeth", "Morning routine", 5, "Routine", false, restored(1, 1) == 1, restored(1, 1) == 2),
+            Mission("Finish homework", "School", 30, "School", true, restored(2, 0) == 1, restored(2, 0) == 2),
+            Mission("Tidy your room", "Household", 20, "Household", true, restored(3, 0) == 1, restored(3, 0) == 2),
+            Mission("Help with the dishes", "Household", 15, "Household", false, restored(4, 1) == 1, restored(4, 1) == 2)
         )
+    }
+    val missionStateCodes = missions.map { if (it.done) 1 else if (it.pending) 2 else 0 }
+    LaunchedEffect(balance, spent, missionStateCodes) {
+        ScreenQuestPersistence.save(context, balance, spent, missionStateCodes)
     }
 
     Column(Modifier.fillMaxSize().background(Midnight)) {
